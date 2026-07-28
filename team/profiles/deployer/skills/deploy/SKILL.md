@@ -21,6 +21,34 @@ build is a signal; the live URL is the proof.
 The verification is opening the real public URL and seeing the change render.
 Every step below serves that rule.
 
+## Prebuilt operations only
+
+A production release is not the time to invent the control plane. Use the service's
+checked-in, reviewed, tested operations targets for preflight, clean deploy, waiting,
+verification, rollback, and recovery. Prefer Make targets as the stable operator
+interface, with implementation scripts kept beside and versioned with the service.
+
+**Never improvise a production mutation with dashboard clicks, raw platform CLI/API
+calls, inline shell, `curl`, or a temporary script.** If the service does not already
+have a complete deploy and rollback path, stop and build it before requesting production
+approval. Independently review both success and failure paths, including mocked platform
+responses, timeouts, secret redaction, exact artifact validation, and recovery after an
+interrupted operator process.
+
+Before approval, pin the full immutable candidate identifier and the exact known-good
+rollback artifact. A target must reject short identifiers, local `HEAD`, mutable tags,
+unmerged commits, topology drift, a different service, an active competing deploy, or a
+rollback artifact whose identifier and source do not both match the release record.
+Production mutation targets must require an explicit apply switch and exact target
+confirmation. Operator-provided identifiers and paths must reach the implementation
+without shell interpolation.
+
+The service runbook and Makefile are the command source of truth. The profile skill
+states this invariant and points to those assets; do not copy service scripts into one
+agent's local home and mistake that for shared tooling. Team-specific release knowledge
+belongs in a reviewed private-shelf skill specialization, applied through the profile
+asset proposal/approval/refresh flow. Portable policy belongs in this public skill.
+
 ## Method
 
 ### 1. Define the proof first
@@ -30,9 +58,20 @@ visible change, and the artifact you expect (a fingerprinted bundle name, a
 version string, changed markup). If you cannot describe the visible change, you
 cannot verify the deploy — get that from the coordinator first.
 
-### 2. Trigger a clean rebuild
+### 2. Preflight the exact forward and reverse paths
 
-Deploy from a clean build with stale build state cleared — not an incremental
+Run the service's checked-in operations tests and read-only preflight target. Record the
+observed service topology and current live artifact. Exercise the rollback/recovery path
+against mocked platform responses before production approval; never discover its request
+shape or failure semantics after the forward mutation starts.
+
+Confirm that the release record, reviewed commit, remote default branch, service-reported
+commit, and rollback artifact all agree. Obtain the human's explicit production approval
+only after the tooling and release candidate have independent reviews.
+
+### 3. Trigger a clean rebuild
+
+Deploy through the checked-in mutation target from a clean build with stale build state cleared — not an incremental
 rebuild that can reuse an old layer or previously compiled asset. A cached build
 is a common way a deploy ships yesterday's code.
 
@@ -41,7 +80,11 @@ package the app. When unsure whether the cache is clean, clear it and rebuild.
 The cost of a clean rebuild is minutes; the cost of shipping stale code unseen is
 a false "done."
 
-### 3. Verify the artifact at the origin
+If the operator process is interrupted after triggering the platform, resume through the
+checked-in wait/status target for the exact deployment ID. Do not trigger a second deploy
+merely because the original terminal lost its wait loop.
+
+### 4. Verify the artifact at the origin
 
 Before trusting the public edge, confirm the **origin** is serving the new
 artifact. Hit the origin directly where possible and check the thing you expect:
@@ -58,7 +101,7 @@ If the origin is stale, **the deploy never landed** — stop and redeploy from a
 clean build. Do not go looking at the public edge yet; a stale origin is a
 build/deploy problem, not a cache problem.
 
-### 4. Verify the rendered page on the live URL
+### 5. Verify the rendered page on the live URL
 
 Open the **real public URL** in a browser or Playwright and confirm the change
 **renders** — not just that the HTML contains it, but that a human loading the
@@ -72,14 +115,14 @@ page sees it.
 This is the proof. Until the live URL renders the change, the deploy is
 **unverified** — do not report it done.
 
-### 5. Detect and fix stale public-edge cache
+### 6. Detect and fix stale public-edge cache
 
 If the **origin is fresh but the public URL still serves the old page**, you are
 looking at stale cache in the delivery path — the failure class this role owns.
 Walk it:
 
 - **Confirm it is a cache, not a build.** Origin fresh + public URL stale =
-  cache. Origin stale = go back to step 2.
+  cache. Origin stale = go back to step 3.
 - **Check fingerprinting.** If the page references unhashed assets under stable
   names, clients and shared caches may serve the old file under the same URL. The
   durable fix is **fingerprinted / cache-busted assets** — content-hashed
@@ -89,10 +132,18 @@ Walk it:
 - **Invalidate the affected paths** when a purge is warranted (using the relevant
   platform dashboard or API). Treat a broad invalidation as outward-facing —
   escalate if the blast radius is large.
-- **Re-verify the public URL** (step 4) until it serves the new artifact. Cache
+- **Re-verify the public URL** (step 5) until it serves the new artifact. Cache
   propagation is not instant; re-check, don't assume.
 
-### 6. Confirm done — not tasked
+### 7. Roll back and prove recovery when a gate fails
+
+A deploy that reaches the platform but fails a functional gate is not verified. Invoke
+the pre-reviewed rollback target with the exact artifact recorded before deployment,
+wait for it to become live, and run the release-specific recovery gate. Report recovery
+evidence separately from the failed release. A green rollback task without origin, edge,
+and functional recovery evidence is not recovered.
+
+### 8. Confirm done — not tasked
 
 Report the release as **verified-done with evidence**:
 

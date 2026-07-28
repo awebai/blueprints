@@ -1,6 +1,6 @@
 id: deployer
 name: Deployer
-version: 0.1.4
+version: 0.1.5
 scope: local
 works_on_main: true
 mission: >-
