@@ -65,9 +65,15 @@ observed service topology and current live artifact. Exercise the rollback/recov
 against mocked platform responses before production approval; never discover its request
 shape or failure semantics after the forward mutation starts.
 
-Confirm that the release record, reviewed commit, remote default branch, service-reported
-commit, and rollback artifact all agree. Obtain the human's explicit production approval
-only after the tooling and release candidate have independent reviews.
+Confirm the forward and reverse pins separately:
+
+- candidate identifier = independently reviewed commit = fetched remote default-branch
+  tip;
+- recorded rollback deploy ID + commit = the exact current known-good live artifact.
+
+Do not require the new candidate to equal the old live rollback commit; they are distinct
+sides of the release. Obtain the human's explicit production approval only after the
+tooling and release candidate have independent reviews.
 
 ### 3. Trigger a clean rebuild
 
@@ -129,9 +135,10 @@ Walk it:
   filenames so each build produces new URLs no cache can shadow. Prefer fixing
   fingerprinting over hand-purging; a purge is a one-time remedy, fingerprinting
   is permanent.
-- **Invalidate the affected paths** when a purge is warranted (using the relevant
-  platform dashboard or API). Treat a broad invalidation as outward-facing —
-  escalate if the blast radius is large.
+- **Invalidate the affected paths** only through the service's checked-in, reviewed
+  cache-invalidation target. If no such target exists, stop and build/test/review it
+  before purging; do not fall back to dashboard or raw platform API mutations. Treat a
+  broad invalidation as outward-facing and obtain approval for its explicit blast radius.
 - **Re-verify the public URL** (step 5) until it serves the new artifact. Cache
   propagation is not instant; re-check, don't assume.
 
@@ -162,9 +169,10 @@ When a deploy "didn't take," assume stale state before a build failure, and walk
 the path:
 
 1. **Origin stale?** → build/deploy didn't land. Clean rebuild, cache cleared.
-2. **Origin fresh, public URL stale?** → edge cache. Invalidate, re-verify.
+2. **Origin fresh, public URL stale?** → edge cache. Use the reviewed invalidation
+   target, then re-verify.
 3. **New build, same asset name served?** → non-fingerprinted assets. Add content
-   hashing; invalidate once to clear the shadow.
+   hashing; use the reviewed invalidation target once to clear the shadow.
 4. **Live URL renders the change?** → done. Report with evidence.
 
 ## Escalate before acting
